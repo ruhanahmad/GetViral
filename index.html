@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Viral Launcher</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 24px; background: #0f172a; color: #e2e8f0; }
+      .container { max-width: 900px; margin: 0 auto; }
+      h1 { font-size: 28px; margin: 0 0 16px; }
+      .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+      label { display: block; font-weight: 600; margin-bottom: 8px; }
+      input, textarea, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #374151; background: #0b1220; color: #e5e7eb; }
+      textarea { resize: vertical; min-height: 90px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+      button { background: #3b82f6; color: white; border: none; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+      button.secondary { background: #374151; }
+      .output { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+      .muted { color: #94a3b8; font-size: 13px; }
+      .badge { display:inline-block; background:#1f2937; border:1px solid #334155; padding:4px 8px; border-radius:999px; font-size:12px; margin-right:6px; }
+      a.share { display:inline-block; background:#1d4ed8; color:white; text-decoration:none; padding:8px 10px; border-radius:8px; margin:6px 6px 0 0; }
+      .grid-2 { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      .small { font-size: 12px; }
+      .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:#0b1220; border:1px solid #1f2937; border-radius:8px; padding:8px; word-break:break-all; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Viral Launcher</h1>
+      <div class="card">
+        <p class="muted">Create a personalized, share-ready link with UTM tags and one‑click share buttons. No sign‑ups, no keys.</p>
+        <div class="row">
+          <div>
+            <label for="targetUrl">Target URL (what you want to go viral)</label>
+            <input id="targetUrl" type="url" placeholder="https://example.com/awesome-content" />
+          </div>
+          <div>
+            <label for="personName">Recipient name (optional)</label>
+            <input id="personName" type="text" placeholder="e.g. Aisha" />
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <label for="message">Message template</label>
+          <textarea id="message" placeholder="Hey {name}, this is 🔥 — check it out!"></textarea>
+          <div class="muted small">Use {name} placeholder; it’s replaced when present.</div>
+        </div>
+        <div class="grid-2" style="margin-top:12px">
+          <div>
+            <label for="utmCampaign">UTM campaign tag</label>
+            <input id="utmCampaign" type="text" placeholder="e.g. street-promo-dec-2025" />
+          </div>
+          <div>
+            <label for="platform">Primary share platform</label>
+            <select id="platform">
+              <option value="whatsapp">WhatsApp</option>
+              <option value="telegram">Telegram</option>
+              <option value="twitter">X (Twitter)</option>
+              <option value="facebook">Facebook</option>
+              <option value="linkedin">LinkedIn</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="generateBtn">Generate</button>
+          <button id="resetBtn" class="secondary">Reset</button>
+        </div>
+      </div>
+
+      <div id="results" class="output" style="display:none">
+        <div class="card">
+          <h3 style="margin-top:0">Your Viral Link</h3>
+          <div id="viralLink" class="code"></div>
+          <div class="actions">
+            <button id="copyLink">Copy link</button>
+            <a id="primaryShare" class="share" target="_blank" rel="noopener">Share on selected platform</a>
+          </div>
+          <div style="margin-top:12px">
+            <span class="badge">UTM enabled</span>
+            <span class="badge">No external SDKs</span>
+            <span class="badge">Works offline (except QR)</span>
+          </div>
+          <div style="margin-top:12px">
+            <div style="margin-bottom:6px; font-weight:600">Other share options</div>
+            <div id="otherShares"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">QR Code</h3>
+          <p class="muted small">Rendered via a free, public image endpoint. Safe to use; no account needed.</p>
+          <img id="qr" alt="QR code" style="width:200px;height:200px;border-radius:12px;border:1px solid #1f2937;background:#0b1220" />
+          <div class="muted small" style="margin-top:8px">Scan to open the viral link quickly during in‑person promos.</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const els = {
+        targetUrl: document.getElementById('targetUrl'),
+        personName: document.getElementById('personName'),
+        message: document.getElementById('message'),
+        utmCampaign: document.getElementById('utmCampaign'),
+        platform: document.getElementById('platform'),
+        generateBtn: document.getElementById('generateBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        results: document.getElementById('results'),
+        viralLink: document.getElementById('viralLink'),
+        copyLink: document.getElementById('copyLink'),
+        primaryShare: document.getElementById('primaryShare'),
+        otherShares: document.getElementById('otherShares'),
+        qr: document.getElementById('qr'),
+      };
+
+      function safeUrl(u) {
+        try { return new URL(u).toString(); } catch { return ''; }
+      }
+
+      function buildViralLink(targetUrl, name, msg, campaign) {
+        const base = new URL(window.location.origin + window.location.pathname.replace('index.html','') + 'viral.html', window.location.href);
+        base.searchParams.set('target', targetUrl);
+        if (name) base.searchParams.set('name', name);
+        if (msg) base.searchParams.set('msg', msg);
+        if (campaign) base.searchParams.set('utm_campaign', campaign);
+        base.searchParams.set('utm_source', 'viral-launcher');
+        base.searchParams.set('utm_medium', 'share');
+        base.searchParams.set('t', Date.now().toString());
+        return base.toString();
+      }
+
+      function fillTemplate(message, name) {
+        if (!message) return '';
+        return message.replaceAll('{name}', name || '').trim();
+      }
+
+      function shareLinks(viralUrl, text) {
+        const encText = encodeURIComponent(text || '');
+        const encUrl = encodeURIComponent(viralUrl);
+        return {
+          whatsapp: `https://wa.me/?text=${encText ? encText + '%20' : ''}${encUrl}`,
+          telegram: `https://t.me/share/url?url=${encUrl}&text=${encText}`,
+          twitter: `https://twitter.com/intent/tweet?url=${encUrl}&text=${encText}`,
+          facebook: `https://www.facebook.com/sharer/sharer.php?u=${encUrl}`,
+          linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encUrl}`,
+        };
+      }
+
+      function renderOtherShares(links) {
+        const entries = Object.entries(links);
+        els.otherShares.innerHTML = entries.map(([k, v]) => {
+          const label = ({ whatsapp:'WhatsApp', telegram:'Telegram', twitter:'X', facebook:'Facebook', linkedin:'LinkedIn' })[k] || k;
+          return `<a class="share" target="_blank" rel="noopener" href="${v}">${label}</a>`;
+        }).join('');
+      }
+
+      function updateQR(url) {
+        const api = 'https://api.qrserver.com/v1/create-qr-code/';
+        const src = `${api}?size=200x200&data=${encodeURIComponent(url)}`;
+        els.qr.src = src;
+      }
+
+      async function shorten(url) {
+        try {
+          const r = await fetch('/shorten?url=' + encodeURIComponent(url));
+          if (!r.ok) return url;
+          const data = await r.json();
+          return data && data.ok && data.short ? data.short : url;
+        } catch { return url; }
+      }
+
+      els.generateBtn.addEventListener('click', async () => {
+        const targetUrl = safeUrl(els.targetUrl.value.trim());
+        const name = els.personName.value.trim();
+        const message = els.message.value.trim();
+        const campaign = els.utmCampaign.value.trim() || new Date().toISOString().slice(0,10);
+        if (!targetUrl) { alert('Please enter a valid target URL'); return; }
+
+        const filled = fillTemplate(message || 'Check this out, {name}!', name);
+        const viralUrl = buildViralLink(targetUrl, name, filled, campaign);
+        const shortUrl = await shorten(viralUrl);
+        const links = shareLinks(shortUrl, filled);
+
+        els.viralLink.textContent = shortUrl;
+        els.results.style.display = 'grid';
+        updateQR(shortUrl);
+        renderOtherShares(links);
+
+        const primary = els.platform.value;
+        els.primaryShare.href = links[primary];
+        els.primaryShare.textContent = 'Share on ' + ({ whatsapp:'WhatsApp', telegram:'Telegram', twitter:'X (Twitter)', facebook:'Facebook', linkedin:'LinkedIn' })[primary];
+      });
+
+      els.resetBtn.addEventListener('click', () => {
+        els.targetUrl.value = '';
+        els.personName.value = '';
+        els.message.value = '';
+        els.utmCampaign.value = '';
+        els.platform.value = 'whatsapp';
+        els.results.style.display = 'none';
+        els.otherShares.innerHTML = '';
+        els.viralLink.textContent = '';
+        els.qr.removeAttribute('src');
+      });
+
+      els.copyLink.addEventListener('click', async () => {
+        const text = els.viralLink.textContent;
+        if (!text) return;
+        try { await navigator.clipboard.writeText(text); els.copyLink.textContent = 'Copied!'; setTimeout(() => els.copyLink.textContent = 'Copy link', 1200); } catch { alert('Copy failed'); }
+      });
+    </script>
+  </body>
+  </html>
